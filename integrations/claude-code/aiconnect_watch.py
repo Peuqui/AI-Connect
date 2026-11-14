@@ -12,6 +12,11 @@ pushes, nothing polls.
   exits quietly (code 0).
 - A message that came after the session last read (peer_read), while no
   watcher ran, is reported at once.
+- After a turn that an API error ended (StopFailure hook, --new-only), only a
+  message that arrives from now on wakes the session. The unread ones would
+  wake it straight into the same error again, round after round (a hold on
+  the cards, an outage, a failed login); they stay unread and the next turn
+  that runs reads them with peer_read.
 - When the Bridge goes away (a restart), it reconnects by itself.
 
 Exit codes: 2 = message (wakes the session), 0 = another watcher runs,
@@ -62,7 +67,7 @@ async def session_peer(session: str) -> str | None:
     return None
 
 
-async def watch(session: str) -> None:
+async def watch(session: str, new_only: bool) -> None:
     peer = await session_peer(session)
     if peer is None:
         sys.exit("aiconnect_watch.py: this session has no AI-Connect MCP client (no name recorded)")
@@ -72,7 +77,9 @@ async def watch(session: str) -> None:
     while True:
         try:
             async with websockets.connect(uri, additional_headers=headers) as ws:
-                await ws.send(json.dumps({"type": "watch", "peer": peer, "session": session, "since": seen_since(session)}))
+                # Without "since" the Bridge reports no message from before, only the ones it pushes from now on
+                since = None if new_only else seen_since(session)
+                await ws.send(json.dumps({"type": "watch", "peer": peer, "session": session, "since": since}))
                 async for raw in ws:
                     data = json.loads(raw)
                     if data.get("type") == "already_watching":
@@ -108,9 +115,9 @@ async def end_with_session(session: str) -> None:
     os._exit(0)
 
 
-async def run(session: str) -> None:
+async def run(session: str, new_only: bool) -> None:
     guard = asyncio.create_task(end_with_session(session))
-    await watch(session)
+    await watch(session, new_only)
     guard.cancel()
 
 
@@ -118,7 +125,7 @@ def main() -> None:
     session = os.environ.get("CLAUDE_PID")
     if session is None:
         sys.exit("aiconnect_watch.py: run by the AI-Connect plugin's hooks inside a Claude Code session (no CLAUDE_PID)")
-    asyncio.run(run(session))
+    asyncio.run(run(session, new_only="--new-only" in sys.argv[1:]))
 
 
 if __name__ == "__main__":

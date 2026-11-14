@@ -64,6 +64,27 @@
         ]
       }
     ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "ai-connect",
+            "tool": "peer_set_state",
+            "input": {
+              "state": "idle",
+              "detail": "API error: ${error}"
+            }
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/watch.sh\" --new-only",
+            "asyncRewake": true,
+            "timeout": 604800
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

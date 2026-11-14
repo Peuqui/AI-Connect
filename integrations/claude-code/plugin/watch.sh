@@ -11,6 +11,7 @@ REPO="$(dirname "$0")/../../.."
 # resumed after Claude Desktop restarted, and the Stop hook starts the watcher
 # after it. claude -p and the SDK get no extra turn; their Stop hook starts it.
 # CLAUDE_ENV_FILE is set for SessionStart hooks only.
+# Arguments go to the watcher (--new-only from the StopFailure hook).
 if [ -n "$CLAUDE_ENV_FILE" ]; then
     case "$CLAUDE_CODE_ENTRYPOINT" in
         claude-desktop)
@@ -24,4 +25,4 @@ if [ -x "$REPO/venv/bin/python" ]; then
 else
     PYTHON="$REPO/venv/Scripts/python.exe"
 fi
-exec "$PYTHON" "$REPO/integrations/claude-code/aiconnect_watch.py"
+exec "$PYTHON" "$REPO/integrations/claude-code/aiconnect_watch.py" "$@"

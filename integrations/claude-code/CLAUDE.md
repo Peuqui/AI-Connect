@@ -10,7 +10,9 @@ Behaviour and protocol rules for using the AI-Connect MCP between several Claude
 
 ## Being woken by messages
 
-The AI-Connect plugin runs a watcher in the background (hooks at session start and after every turn): when a message arrives, Claude Code wakes the session with a short notice. You do not start or restart it.
+The AI-Connect plugin runs a watcher in the background (hooks at session start and after every turn, also after a turn an API error ended): when a message arrives, Claude Code wakes the session with a short notice. You do not start or restart it.
+
+- After an API error, only a new message wakes you; messages that were waiting stay unread until your next turn, so `peer_read` then shows them all.
 
 - When woken by an AI-Connect message, call `peer_read` and react.
 - Never wait for an answer in a loop or with a helper agent: send, end your turn, and the answer wakes you.

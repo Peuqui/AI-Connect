@@ -1,4 +1,5 @@
 """A message that came during a turn wakes the session when the turn ends; a read one does not.
+After a turn an API error ended, only a new message wakes it (no round after round into the same error).
 
 Runs a real Bridge on a free port, the real watcher and the real peer_read
 against a throw-away HOME, so nothing touches the running Bridge:
@@ -83,10 +84,10 @@ class WatchWakeTest(unittest.IsolatedAsyncioTestCase):
     def start_bridge() -> subprocess.Popen:
         return subprocess.Popen([sys.executable, "-m", "server.main"], cwd=REPO, stdout=subprocess.DEVNULL)
 
-    def start_watcher(self) -> subprocess.Popen:
-        """What the session-start and Stop hooks do."""
+    def start_watcher(self, *arguments: str) -> subprocess.Popen:
+        """What the session-start and Stop hooks do (the StopFailure hook passes --new-only)."""
         process = subprocess.Popen(
-            [sys.executable, str(REPO / "integrations/claude-code/aiconnect_watch.py")],
+            [sys.executable, str(REPO / "integrations/claude-code/aiconnect_watch.py"), *arguments],
             env={**os.environ, "CLAUDE_PID": str(SESSION)},
             stdout=subprocess.PIPE,
             text=True,
@@ -119,6 +120,24 @@ class WatchWakeTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("arrived while busy", await peer_read())
         after_read = self.start_watcher()
         self.assertIsNone(await self.wait_for_exit(after_read, QUIET_SECONDS), "read message woke again")
+
+    async def test_after_an_api_error_only_a_new_message_wakes(self) -> None:
+        # The message wakes the session, but its turn ends with an API error before peer_read
+        before = self.start_watcher()
+        await asyncio.sleep(1)
+        await self.sender.send_message(RECEIVER, "woke into an API error", None)
+        self.assertEqual(await self.wait_for_exit(before, WAKE_SECONDS), 2)
+
+        # The StopFailure hook: the unread message must not wake the session into the same error again
+        after_error = self.start_watcher("--new-only")
+        self.assertIsNone(await self.wait_for_exit(after_error, QUIET_SECONDS), "unread message woke into the error again")
+
+        # A new message wakes it; its turn reads both
+        await self.sender.send_message(RECEIVER, "new after the error", None)
+        self.assertEqual(await self.wait_for_exit(after_error, WAKE_SECONDS), 2, "new message did not wake")
+        read = await peer_read()
+        self.assertIn("woke into an API error", read)
+        self.assertIn("new after the error", read)
 
 
 if __name__ == "__main__":
