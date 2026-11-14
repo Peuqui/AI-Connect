@@ -8,6 +8,7 @@ Updating inside WSL: sessions now join as `Host-WSL:Project`. Set `peer.name` of
 - `installer.py desktop`: adds the STDIO client to Claude Desktop's `claude_desktop_config.json` (the Store app's file in its package, the other installer's in Roaming, macOS), so its chat joins as `Host:Desktop`; the previous file is kept as `.bak`. Claude Desktop must not run meanwhile, as it writes its settings into the same file. Run by the Windows installer; `unregister` removes it again. Claude Desktop has no hooks: its chat is not woken and reports no state
 
 ### Changed
+- The watcher wakes a Claude Code session with a notice only (sender, time, length), no longer with the message text: peer_read delivers the text, so each message enters the session's context once instead of twice
 - The Windows installer no longer registers Claude Desktop's chat (`installer.py desktop`, still available by hand): without hooks the chat cannot be woken, and the Code tab does the same work; the line in `install.ps1` is commented out, to be switched on again if that changes
 - Inside WSL the host part of the peer names gets `-WSL` appended (`peer_name.host_name`, recognised by WSL's kernel release). WSL reports the same hostname as its Windows, so sessions in a folder of the same name, and the HTTP/SSE servers of both, joined under the same name and pushed each other onto standby. The installer suggests this host name for `peer.name`
 

@@ -82,8 +82,11 @@ async def watch(session: str) -> None:
                     if data.get("type") == "message":
                         record_seen(session, data["timestamp"])
                         local = parse_bridge_timestamp(data["timestamp"]).astimezone().strftime("%H:%M:%S")
+                        # Only the notice, not the text: peer_read delivers the text (and marks it read), so a
+                        # message enters the woken session's context once, not twice (Peuqui 14.11.2026).
                         print(
-                            f"AI-Connect message for {peer} [{local}] from {data['from']}: {data['content']}\n"
+                            f"AI-Connect message for {peer} [{local}] from {data['from']} "
+                            f"({len(data['content'])} characters).\n"
                             "Call peer_read for all new messages, then react."
                         )
                         sys.exit(2)
