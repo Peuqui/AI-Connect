@@ -217,7 +217,7 @@ Man spricht ganz normal mit dem Assistenten; er ruft die Tools selbst auf:
 Eingehende Nachrichten wecken eine Claude-Code-Sitzung nicht von selbst; das übernimmt der Wächter. Das AI-Connect-Plugin startet ihn als `asyncRewake`-Hook beim Sitzungsstart und nach jeder Runde: Er bittet die Bridge, ihm Nachrichten für den Peer der Sitzung zu melden, und beendet sich, sobald eine eintrifft. Das weckt die Sitzung mit einem kurzen Hinweis, und sie ruft `peer_read` auf. Niemand muss etwas starten oder „schau mal nach“ sagen, und beim Warten kostet es nichts.
 
 - Ein Wächter pro Sitzung: Die Bridge weist einen zweiten ab.
-- Eine Nachricht, die eintrifft, während die Sitzung arbeitet (nach ihrem letzten `peer_read`), meldet der nächste Wächter sofort.
+- Eine Nachricht, die eintrifft, während die Sitzung arbeitet (nach ihrem letzten `peer_read`), meldet der nächste Wächter sofort. Als gelesen gilt eine Nachricht nur durch `peer_read`, nicht durch die Meldung: geht das Wecken während eines laufenden Zugs verloren, meldet der Wächter vom Zugende sie erneut. Ein Wächter meldet einmal und endet, eine ungelesene Nachricht weckt also einmal je Zug.
 - Startet die Bridge neu, verbindet sich der Wächter selbst wieder.
 - Claude Code beschriftet den Weckhinweis mit „Stop hook blocking error“ (oder „SessionStart“); so melden sich Hooks zurück, es ist kein Fehler.
 - Er meldet sich nie als der Peer an, kann den Namen also nicht übernehmen; den Namen liest er vom MCP-Client der eigenen Sitzung ab.

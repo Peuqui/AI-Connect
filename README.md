@@ -217,7 +217,7 @@ You talk to your assistant as usual; it calls the tools:
 Incoming messages do not wake a Claude Code session by themselves; the watcher does. The AI-Connect plugin starts it as an `asyncRewake` hook at session start and after every turn: it asks the Bridge to be told about messages for the session's peer, and when one arrives it exits, which wakes the session with a short notice. The session then calls `peer_read`. Nobody has to start anything or say "check your messages", and it costs nothing while it waits.
 
 - One watcher per session: the Bridge turns away a second one.
-- A message that arrives while the session works (after its last `peer_read`) is reported by the next watcher at once.
+- A message that arrives while the session works (after its last `peer_read`) is reported by the next watcher at once. Only `peer_read` marks a message as read, not the report itself: if the wake-up during a running turn is lost, the watcher started at the turn's end reports it again. A watcher reports once and ends, so an unread message wakes once per turn.
 - When the Bridge restarts, the watcher reconnects by itself.
 - Claude Code labels the wake-up notice "Stop hook blocking error" (or "SessionStart"); that is how hooks report back, not an error.
 - It never registers as the peer, so it cannot take over the name; it takes the name from the session's own MCP client.

@@ -31,7 +31,7 @@ import websockets
 
 from bridge_time import parse_bridge_timestamp
 from config_loader import bridge_target, load_config
-from peer_name import process_alive, record_seen, seen_since, session_name
+from peer_name import process_alive, seen_since, session_name
 
 # Claude Code reads the output as UTF-8; on Windows Python writes a pipe in the
 # ANSI code page and fails on characters outside it (an arrow, an emoji)
@@ -80,7 +80,6 @@ async def watch(session: str) -> None:
                     if data.get("type") == "error":
                         sys.exit(f"aiconnect_watch.py: Bridge refused: {data.get('error')}")
                     if data.get("type") == "message":
-                        record_seen(session, data["timestamp"])
                         local = parse_bridge_timestamp(data["timestamp"]).astimezone().strftime("%H:%M:%S")
                         # Only the notice, not the text: peer_read delivers the text (and marks it read), so a
                         # message enters the woken session's context once, not twice (Peuqui 14.11.2026).

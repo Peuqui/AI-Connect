@@ -1,0 +1,125 @@
+"""A message that came during a turn wakes the session when the turn ends; a read one does not.
+
+Runs a real Bridge on a free port, the real watcher and the real peer_read
+against a throw-away HOME, so nothing touches the running Bridge:
+
+    venv/bin/python -m unittest discover -s tests
+"""
+
+import asyncio
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+# Before the project modules are imported: they fix their paths under the home directory at import
+HOME = tempfile.mkdtemp(prefix="ai-connect-test-")
+os.environ["HOME"] = HOME
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "client")]
+
+from bridge_client import BridgeClient, init_client  # noqa: E402
+from peer_name import record_seen, record_session_name  # noqa: E402
+from tools import peer_read  # noqa: E402
+
+TOKEN = "test-token"
+RECEIVER = "TestA:Project"
+SENDER = "TestB:Project"
+# The session whose watcher it is: peer_read records under session_pid(), our parent, and the
+# watcher finds the state by CLAUDE_PID
+SESSION = os.getppid()
+# Wake-up and the Bridge's answer take milliseconds; this is generous
+WAKE_SECONDS = 10
+QUIET_SECONDS = 2
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class WatchWakeTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        port = free_port()
+        config = Path(HOME, ".config", "ai-connect", "config.yaml")
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(
+            f"bridge:\n  host: 127.0.0.1\n  port: {port}\n  history_days: 1\n  token: {TOKEN}\n"
+            '  observer_token_sha256: ""\n  user_token_sha256: ""\n'
+            "peer:\n  name: test\nmcp:\n  host: 127.0.0.1\n  port: 1\n"
+            "logging:\n  max_megabytes: 1\n  backup_count: 1\n",
+            encoding="utf-8",
+        )
+        self.watchers: list[subprocess.Popen] = []
+        self.bridge = self.start_bridge()
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                await asyncio.sleep(0.1)
+        record_session_name(SESSION, RECEIVER)
+        # What the client does at start (client/server.py)
+        record_seen(SESSION, "2000-01-01T00:00:00.000Z")
+        self.receiver = await init_client("127.0.0.1", port, RECEIVER, TOKEN)
+        self.sender = BridgeClient("127.0.0.1", port, SENDER, TOKEN)
+        await self.sender.connect()
+
+    async def asyncTearDown(self) -> None:
+        await self.receiver.disconnect()
+        await self.sender.disconnect()
+        for process in (self.bridge, *self.watchers):
+            process.terminate()
+            process.wait()
+        shutil.rmtree(HOME, ignore_errors=True)
+
+    @staticmethod
+    def start_bridge() -> subprocess.Popen:
+        return subprocess.Popen([sys.executable, "-m", "server.main"], cwd=REPO, stdout=subprocess.DEVNULL)
+
+    def start_watcher(self) -> subprocess.Popen:
+        """What the session-start and Stop hooks do."""
+        process = subprocess.Popen(
+            [sys.executable, str(REPO / "integrations/claude-code/aiconnect_watch.py")],
+            env={**os.environ, "CLAUDE_PID": str(SESSION)},
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        self.watchers.append(process)
+        return process
+
+    @staticmethod
+    async def wait_for_exit(process: subprocess.Popen, seconds: float) -> int | None:
+        """The exit code, or None if it still runs after seconds."""
+        for _ in range(int(seconds / 0.1)):
+            if process.poll() is not None:
+                return process.returncode
+            await asyncio.sleep(0.1)
+        return None
+
+    async def test_unread_message_wakes_after_the_turn_and_read_one_does_not(self) -> None:
+        # The turn runs: the watcher of the previous turn end reports the message, the wake-up is lost
+        # (nobody calls peer_read)
+        during_turn = self.start_watcher()
+        await asyncio.sleep(1)
+        await self.sender.send_message(RECEIVER, "arrived while busy", None)
+        self.assertEqual(await self.wait_for_exit(during_turn, WAKE_SECONDS), 2)
+
+        # The turn ends: the Stop hook starts a new watcher, which must wake the session again
+        after_turn = self.start_watcher()
+        self.assertEqual(await self.wait_for_exit(after_turn, WAKE_SECONDS), 2, "unread message did not wake")
+
+        # The session reads it: the next watcher stays quiet
+        self.assertIn("arrived while busy", await peer_read())
+        after_read = self.start_watcher()
+        self.assertIsNone(await self.wait_for_exit(after_read, QUIET_SECONDS), "read message woke again")
+
+
+if __name__ == "__main__":
+    unittest.main()
