@@ -18,7 +18,8 @@ pushes, nothing polls.
   the cards, an outage, a failed login); they stay unread and the next turn
   that runs reads them with peer_read.
 - Only the session that holds the peer name is woken for its messages; one
-  on standby (another session took the name) is woken once for that.
+  on standby (another session took the name) is woken once for that, and
+  again when it has the name back.
 - When the Bridge goes away (a restart), it reconnects by itself.
 
 Exit codes: 2 = message (wakes the session), 0 = another watcher runs,

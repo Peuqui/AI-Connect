@@ -270,8 +270,8 @@ class BridgeClient:
             if self._standby:
                 self._standby = False
                 self._connected = True
+                # The Bridge sends the notice about it, which also wakes the session
                 logger.info(f"Peer name '{self.peer_name}' free again, registered")
-                self._queue_notice(f"The other session has left; this session is online again as {self.peer_name}.")
             await self._send_state()
             if self._status:
                 await self._send({"type": "set_status", "status": self._status})

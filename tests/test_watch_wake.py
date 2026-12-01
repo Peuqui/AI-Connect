@@ -1,7 +1,7 @@
 """A message that came during a turn wakes the session when the turn ends; a read one does not.
 After a turn an API error ended, only a new message wakes it (no round after round into the same error).
-A session another one put on standby is woken once for that, never for the messages of the session
-that holds the name.
+A session another one put on standby is woken once for that and for getting its name back, never
+for the messages of the session that holds the name.
 
 Runs a real Bridge on a free port, the real watcher and the real peer_read
 against a throw-away HOME, so nothing touches the running Bridge:
@@ -177,6 +177,35 @@ class WatchWakeTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(1)
         await self.sender.send_message(RECEIVER, "for the holder", None)
         self.assertIsNone(await self.wait_for_exit(on_standby, QUIET_SECONDS), "the holder's message woke the standby")
+
+    async def test_back_from_standby_what_went_to_the_other_session_does_not_wake(self) -> None:
+        other = await self.take_over()
+        await self.sender.send_message(RECEIVER, "for the holder", None)
+        await other.disconnect()
+        await self.wait_until(lambda: self.receiver.connected, "taking the name back")
+        await asyncio.sleep(1)
+        read = await peer_read()
+
+        # Its turn ends: what went to the other session meanwhile is not its to read (2026-12-01:
+        # it woke the session after every turn, which found only notices without an id to read)
+        after_turn = self.start_watcher()
+        self.assertIsNone(await self.wait_for_exit(after_turn, QUIET_SECONDS), "the holder's message woke after the return")
+        self.assertIn("online again", read)
+        self.assertNotIn("for the holder", read)
+
+        # A new message wakes it
+        await self.sender.send_message(RECEIVER, "for the returned session", None)
+        self.assertEqual(await self.wait_for_exit(after_turn, WAKE_SECONDS), 2, "new message did not wake")
+        self.assertIn("for the returned session", await peer_read())
+
+    async def test_getting_the_name_back_wakes_the_session(self) -> None:
+        other = await self.take_over()
+        on_standby = self.start_watcher("--new-only")
+        await asyncio.sleep(1)
+        await other.disconnect()
+        self.assertEqual(await self.wait_for_exit(on_standby, WAKE_SECONDS), 2, "getting the name back did not wake")
+        await self.wait_until(lambda: self.receiver.connected, "taking the name back")
+        self.assertIn("online again", await peer_read())
 
 if __name__ == "__main__":
     unittest.main()

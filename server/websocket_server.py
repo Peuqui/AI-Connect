@@ -36,6 +36,7 @@ TAKEOVER_NOTICE = (
     "it takes the name back once this session leaves. Two sessions in the same "
     "project directory share a name: close one, or start the second with AI_CONNECT_PEER_SUFFIX."
 )
+RETURN_NOTICE = "The other session has left; this session is online again as {name}."
 
 
 class BridgeServer:
@@ -163,6 +164,12 @@ class BridgeServer:
                         # woken once as well, to read its client's own notice about the standby
                         await self._wake(
                             name, json.dumps({**notice, "type": "message"}), partial(operator.eq, replaced.session)
+                        )
+                    elif message.get("standby"):
+                        # Back from standby: the notice wakes the session. Reading it marks
+                        # read what went to the other session meanwhile, which is older
+                        await self._route_message(
+                            {"to": name, "content": RETURN_NOTICE.format(name=name)}, BRIDGE_SENDER
                         )
 
                 elif msg_type == "ping":
