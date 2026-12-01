@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from contextlib import suppress
 from http import HTTPStatus
 
 import websockets
@@ -61,7 +62,6 @@ class BridgeServer:
         # names; each subscription fires once
         self._idle_subscribers: dict[str, set[str]] = {}
 
-        self.registry.on_join(self._announce_joined)
         self.registry.on_leave(self._handle_left)
         self.store.on_stored(self.observers.broadcast)
 
@@ -136,16 +136,23 @@ class BridgeServer:
                         logger.info(f"Peer on standby: {name} ({client_ip})")
                         continue
                     self._standby.get(name, set()).discard(websocket)
-                    await self.registry.register(name, client_ip, websocket)
+                    joined, replaced = self.registry.register(name, client_ip, websocket)
                     peer_name = name
+                    # Written before anything is awaited: should another registration replace
+                    # this one meanwhile, its "replaced" reaches the client after "registered",
+                    # so the client ends on standby (the other way round it took itself for
+                    # back online and pushed the other one out)
                     await websocket.send(json.dumps({"type": "registered", "name": name}))
                     logger.info(f"Peer registered: {name} ({client_ip})")
+                    if replaced:
+                        await self._push_out(replaced)
+                    await self._announce_joined(joined)
 
                     unread = await self.store.get_unread(name)
                     if unread:
                         await websocket.send(json.dumps({"type": "unread", "messages": unread}))
                         await self.store.mark_delivered([m["id"] for m in unread])
-                    if taken:
+                    if replaced:
                         # Goes to the new session and wakes the watchers of
                         # both sessions, which watch the same name
                         await self._route_message(
@@ -337,6 +344,17 @@ class BridgeServer:
                     await watcher.send(payload)
                 except websockets.exceptions.ConnectionClosed:
                     self._watchers[name].discard(watcher)
+
+    async def _push_out(self, replaced: Peer) -> None:
+        """Tell a replaced connection so, then close it.
+
+        Told, the client reconnects on standby instead of pushing the new
+        holder out again. The connection may already be dead; it is gone
+        either way.
+        """
+        with suppress(websockets.exceptions.ConnectionClosed):
+            await replaced.websocket.send(json.dumps({"type": "replaced"}))
+            await replaced.websocket.close()
 
     async def _send_to(self, peer: Peer, payload: str) -> None:
         try:

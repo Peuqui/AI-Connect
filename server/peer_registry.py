@@ -1,13 +1,9 @@
 """Registry of the peers connected to the Bridge."""
 
-import json
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
-
-from websockets.exceptions import ConnectionClosed
 
 PeerCallback = Callable[["Peer"], Awaitable[None]]
 
@@ -38,39 +34,29 @@ class PeerRegistry:
     def __init__(self, timeout_seconds: int = 300):
         self._peers: dict[str, Peer] = {}
         self._timeout = timeout_seconds
-        self._on_join: PeerCallback | None = None
         self._on_leave: PeerCallback | None = None
-
-    def on_join(self, callback: PeerCallback) -> None:
-        self._on_join = callback
 
     def on_leave(self, callback: PeerCallback) -> None:
         self._on_leave = callback
 
-    async def register(self, name: str, ip: str, websocket: Any) -> Peer:
-        """Register a peer under the name it sent ("Host:Project").
+    def register(self, name: str, ip: str, websocket: Any) -> tuple[Peer, Peer | None]:
+        """Enter a peer under the name it sent ("Host:Project"); returns it and the peer it replaced.
 
-        If the name is already online, the new connection takes over: the
-        old one is told it was replaced, so it reconnects on standby instead
-        of pushing the new one out again, and is closed.
+        If the name is already online, the new connection takes over; the
+        caller tells the replaced one. Nothing is awaited between reading and
+        writing the entry: an await in between let a second registration for
+        the name run meanwhile, and the later one to write overwrote the other
+        without telling it, which then took itself for registered (2026-12-01).
         """
-        existing = self._peers.pop(name, None)
-        if existing and existing.websocket:
-            # The old connection may already be dead; it is gone either way.
-            with suppress(ConnectionClosed):
-                await existing.websocket.send(json.dumps({"type": "replaced"}))
-                await existing.websocket.close()
-
+        replaced = self._peers.get(name)
         peer = Peer(
             name=name,
             ip=ip,
             connected_at=utc_now().isoformat(),
-            websocket=websocket
+            websocket=websocket,
         )
         self._peers[name] = peer
-        if self._on_join:
-            await self._on_join(peer)
-        return peer
+        return peer, replaced
 
     async def unregister(self, name: str) -> None:
         peer = self._peers.pop(name, None)

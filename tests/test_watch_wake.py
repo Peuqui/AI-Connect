@@ -13,13 +13,11 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 # Before the project modules are imported: they fix their paths under the home directory at import
-HOME = tempfile.mkdtemp(prefix="ai-connect-test-")
-os.environ["HOME"] = HOME
+from throwaway_home import HOME
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "client")]
