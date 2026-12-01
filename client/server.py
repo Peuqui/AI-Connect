@@ -34,13 +34,14 @@ name = peer_name(os.environ, Path.cwd())
 # STDIO carries the MCP protocol, so logs go to a file only, one per peer:
 # several sessions run at once, and a rotated file must have a single writer
 setup_logging(f"mcp-{name.replace(':', '_')}.log")
-mcp = create_app(name)
+pid = session_pid()
+# The Bridge wakes the session that holds the name; its watcher names the session by CLAUDE_PID, the same id
+mcp = create_app(name, session=str(pid))
 
 
 def main() -> None:
     # The session's watcher finds the name by CLAUDE_PID
     remove_dead_sessions()
-    pid = session_pid()
     # What the harness passed, names only (values may hold tokens): tells
     # apart clients it starts for different purposes under the same name
     logger.info(f"Started as '{name}' by session {pid}, environment: {' '.join(sorted(os.environ))}")

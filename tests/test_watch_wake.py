@@ -1,5 +1,7 @@
 """A message that came during a turn wakes the session when the turn ends; a read one does not.
 After a turn an API error ended, only a new message wakes it (no round after round into the same error).
+A session another one put on standby is woken once for that, never for the messages of the session
+that holds the name.
 
 Runs a real Bridge on a free port, the real watcher and the real peer_read
 against a throw-away HOME, so nothing touches the running Bridge:
@@ -14,6 +16,7 @@ import socket
 import subprocess
 import sys
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 
 # Before the project modules are imported: they fix their paths under the home directory at import
@@ -66,8 +69,9 @@ class WatchWakeTest(unittest.IsolatedAsyncioTestCase):
         record_session_name(SESSION, RECEIVER)
         # What the client does at start (client/server.py)
         record_seen(SESSION, "2000-01-01T00:00:00.000Z")
-        self.receiver = await init_client("127.0.0.1", port, RECEIVER, TOKEN)
-        self.sender = BridgeClient("127.0.0.1", port, SENDER, TOKEN)
+        self.port = port
+        self.receiver = await init_client("127.0.0.1", port, RECEIVER, TOKEN, str(SESSION))
+        self.sender = BridgeClient("127.0.0.1", port, SENDER, TOKEN, None)
         await self.sender.connect()
 
     async def asyncTearDown(self) -> None:
@@ -137,6 +141,42 @@ class WatchWakeTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("woke into an API error", read)
         self.assertIn("new after the error", read)
 
+    async def wait_until(self, condition: Callable[[], bool], what: str) -> None:
+        for _ in range(int(WAKE_SECONDS / 0.1)):
+            if condition():
+                return
+            await asyncio.sleep(0.1)
+        self.fail(f"{what} did not happen within {WAKE_SECONDS} s")
+
+    async def take_over(self) -> BridgeClient:
+        """Another session joins under the receiver's name (a second Claude Code session in its
+        project directory) and puts it on standby."""
+        other = BridgeClient("127.0.0.1", self.port, RECEIVER, TOKEN, "the-other-session")
+        self.addAsyncCleanup(other.disconnect)
+        await other.connect()
+        await self.wait_until(lambda: self.receiver.standby, "standby of the replaced session")
+        return other
+
+    async def test_a_replaced_session_is_woken_once_and_reads_why(self) -> None:
+        at_takeover = self.start_watcher()
+        await asyncio.sleep(1)
+        await self.take_over()
+        self.assertEqual(await self.wait_for_exit(at_takeover, WAKE_SECONDS), 2, "the takeover did not wake")
+        read = await peer_read()
+
+        # Its turn ends: the takeover must not wake it again (2026-12-01: after every turn, every 6 s)
+        after_turn = self.start_watcher()
+        self.assertIsNone(await self.wait_for_exit(after_turn, QUIET_SECONDS), "the takeover woke again")
+        self.assertIn("Another session took over", read)
+        self.assertIn("No new messages", await peer_read())
+
+    async def test_the_holders_messages_do_not_wake_the_session_on_standby(self) -> None:
+        await self.take_over()
+        # Only pushed messages count here (no "since"), not the takeover before
+        on_standby = self.start_watcher("--new-only")
+        await asyncio.sleep(1)
+        await self.sender.send_message(RECEIVER, "for the holder", None)
+        self.assertIsNone(await self.wait_for_exit(on_standby, QUIET_SECONDS), "the holder's message woke the standby")
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,11 +21,15 @@ NOTICE_SENDER = "Bridge"
 class BridgeClient:
     """Keeps the connection to the Bridge Server and queues incoming messages."""
 
-    def __init__(self, host: str, port: int, peer_name: str, token: str):
+    def __init__(self, host: str, port: int, peer_name: str, token: str, session: str | None):
         self.host = host
         self.port = port
         self.peer_name = peer_name
         self._token = token
+        # The Claude Code session this client runs in (its process id, as its
+        # watcher names it), None for the HTTP/SSE server: the Bridge wakes
+        # only the session that holds the name
+        self._session = session
 
         self._ws: ClientConnection | None = None
         # True only while registered under peer_name
@@ -187,7 +191,12 @@ class BridgeClient:
             self._pending.pop(response_type, None)
 
     async def _register(self) -> bool:
-        return await self._send({"type": "register", "name": self.peer_name, "standby": self._standby})
+        return await self._send({
+            "type": "register",
+            "name": self.peer_name,
+            "standby": self._standby,
+            "session": self._session,
+        })
 
     def _queue_notice(self, content: str) -> None:
         """Put a notice of this client into the message queue, read by peer_read."""
@@ -319,11 +328,11 @@ def get_client() -> BridgeClient | None:
     return _client
 
 
-async def init_client(host: str, port: int, peer_name: str, token: str) -> BridgeClient:
+async def init_client(host: str, port: int, peer_name: str, token: str, session: str | None) -> BridgeClient:
     """Create the Bridge client and connect; if the Bridge is unreachable,
     keep trying in the background."""
     global _client
-    _client = BridgeClient(host=host, port=port, peer_name=peer_name, token=token)
+    _client = BridgeClient(host=host, port=port, peer_name=peer_name, token=token, session=session)
     if not await _client.connect():
         _client.start_reconnect()
     return _client

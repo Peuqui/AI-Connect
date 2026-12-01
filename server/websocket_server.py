@@ -3,7 +3,10 @@
 import asyncio
 import json
 import logging
+import operator
+from collections.abc import Callable
 from contextlib import suppress
+from functools import partial
 from http import HTTPStatus
 
 import websockets
@@ -136,7 +139,7 @@ class BridgeServer:
                         logger.info(f"Peer on standby: {name} ({client_ip})")
                         continue
                     self._standby.get(name, set()).discard(websocket)
-                    joined, replaced = self.registry.register(name, client_ip, websocket)
+                    joined, replaced = self.registry.register(name, client_ip, websocket, message.get("session"))
                     peer_name = name
                     # Written before anything is awaited: should another registration replace
                     # this one meanwhile, its "replaced" reaches the client after "registered",
@@ -153,10 +156,13 @@ class BridgeServer:
                         await websocket.send(json.dumps({"type": "unread", "messages": unread}))
                         await self.store.mark_delivered([m["id"] for m in unread])
                     if replaced:
-                        # Goes to the new session and wakes the watchers of
-                        # both sessions, which watch the same name
-                        await self._route_message(
+                        notice, _ = await self._route_message(
                             {"to": name, "content": TAKEOVER_NOTICE.format(name=name)}, BRIDGE_SENDER
+                        )
+                        # The notice reached the new session and woke it. The replaced one is
+                        # woken once as well, to read its client's own notice about the standby
+                        await self._wake(
+                            name, json.dumps({**notice, "type": "message"}), partial(operator.eq, replaced.session)
                         )
 
                 elif msg_type == "ping":
@@ -174,17 +180,22 @@ class BridgeServer:
                         await self._send_error(websocket, f"'{watched}': names starting with User: belong to users")
                         continue
                     session = message.get("session")
-                    if session and session in self._watcher_sessions.values():
+                    if not session:
+                        await self._send_error(websocket, "'watch' needs a 'session'")
+                        continue
+                    if session in self._watcher_sessions.values():
                         await websocket.send(json.dumps({"type": "already_watching", "peer": watched}))
                         continue
                     self._watchers.setdefault(watched, set()).add(websocket)
-                    if session:
-                        self._watcher_sessions[websocket] = session
+                    self._watcher_sessions[websocket] = session
                     await websocket.send(json.dumps({"type": "watching", "peer": watched}))
                     # A message that came after the session last read, while
                     # no watcher ran, wakes the session at once
                     since = message.get("since")
-                    missed = await self.store.latest_to_since(watched, since) if since else None
+                    missed = (
+                        await self.store.latest_to_since(watched, since)
+                        if since and self._gets_messages(watched, session) else None
+                    )
                     if missed:
                         await websocket.send(json.dumps({**missed, "type": "message"}))
 
@@ -339,11 +350,29 @@ class BridgeServer:
         else:
             watched = [to_peer]
         for name in watched:
-            for watcher in list(self._watchers.get(name, ())):
-                try:
-                    await watcher.send(payload)
-                except websockets.exceptions.ConnectionClosed:
-                    self._watchers[name].discard(watcher)
+            await self._wake(name, payload, partial(self._gets_messages, name))
+
+    def _gets_messages(self, name: str, session: str) -> bool:
+        """Whether the client of this session gets the messages to name.
+
+        It does if it holds the name, or if nobody does: then they wait as
+        unread for the next one to join. Several sessions can watch one name,
+        the one that holds it and those on standby for it; a standby session
+        woken for the holder's messages found nothing to read, and its watcher
+        reported them again after every turn (2026-12-01).
+        """
+        holder = self.registry.get(name)
+        return holder is None or holder.session == session
+
+    async def _wake(self, name: str, payload: str, wakes: Callable[[str], bool]) -> None:
+        """Send payload to the watchers of name whose session wakes() picks, which wakes those sessions."""
+        # Picked before anything is awaited: a watcher that ends meanwhile leaves _watcher_sessions
+        picked = [watcher for watcher in self._watchers.get(name, ()) if wakes(self._watcher_sessions[watcher])]
+        for watcher in picked:
+            try:
+                await watcher.send(payload)
+            except websockets.exceptions.ConnectionClosed:
+                self._watchers[name].discard(watcher)
 
     async def _push_out(self, replaced: Peer) -> None:
         """Tell a replaced connection so, then close it.

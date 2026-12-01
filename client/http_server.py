@@ -21,7 +21,7 @@ from mcp_app import create_app
 setup_logging("mcp-http.log", logging.StreamHandler())
 
 config = load_config()
-mcp = create_app(os.environ.get("AI_CONNECT_PEER_NAME", config["peer"]["name"]))
+mcp = create_app(os.environ.get("AI_CONNECT_PEER_NAME", config["peer"]["name"]), session=None)
 
 
 def main() -> None:

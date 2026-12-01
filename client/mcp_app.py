@@ -50,13 +50,23 @@ class LeaveForCodeSessions(Middleware):
         return await call_next(context)
 
 
-def create_app(peer_name: str) -> FastMCP:
-    """Build the MCP server that joins the Bridge as peer_name."""
+def create_app(peer_name: str, session: str | None) -> FastMCP:
+    """Build the MCP server that joins the Bridge as peer_name.
+
+    session is the Claude Code session the STDIO client runs in (see
+    BridgeClient), None for the HTTP/SSE server.
+    """
 
     @asynccontextmanager
     async def lifespan(app):
         bridge = load_config()["bridge"]
-        await init_client(host=bridge_target(bridge["host"]), port=bridge["port"], peer_name=peer_name, token=bridge["token"])
+        await init_client(
+            host=bridge_target(bridge["host"]),
+            port=bridge["port"],
+            peer_name=peer_name,
+            token=bridge["token"],
+            session=session,
+        )
         yield
         client = get_client()
         if client:

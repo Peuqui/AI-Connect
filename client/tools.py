@@ -8,6 +8,10 @@ from bridge_time import parse_bridge_timestamp
 from peer_name import record_seen, session_pid
 
 NOT_CONNECTED = "❌ Not connected to the Bridge Server (peer_status shows why)."
+STANDBY_NO_MESSAGES = (
+    "⏸️ No new messages. This session is on standby: another one holds its name, so it neither "
+    "sends nor receives until that one leaves; then it takes the name back by itself."
+)
 
 
 def _format_time(moment: datetime) -> str:
@@ -121,13 +125,14 @@ async def peer_send(to: str, message: str, file: str | None, lines: str | None) 
 
 async def peer_read() -> str:
     client = get_client()
-    if client and client.standby:
-        return "⏸️ This session is on standby: another one holds its name for now. Try again in a few seconds."
-    if not client or not client.connected:
+    # On standby the client still holds what reached it before it was replaced, and its own
+    # notice about that: handed over now, not once the other session has left. Turned away
+    # with "try again", a session woken on standby tried again and again (2026-12-01)
+    if not client or not (client.connected or client.standby):
         return NOT_CONNECTED
     messages = client.pop_messages()
     if not messages:
-        return "📭 No new messages."
+        return STANDBY_NO_MESSAGES if client.standby else "📭 No new messages."
     # The watcher started at the next turn end reports only what came later
     from_bridge = [m["timestamp"] for m in messages if "id" in m]
     if from_bridge:

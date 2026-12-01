@@ -19,6 +19,9 @@ class Peer:
     ip: str
     connected_at: str
     websocket: Any = None
+    # The Claude Code session the peer's client runs in (its process id), if it
+    # named one: the session whose watcher is woken for the peer's messages
+    session: str | None = None
     last_ping: datetime = field(default_factory=utc_now)
     # Reported by the peer itself: state ("busy", "idle", "waiting") with
     # an optional detail (e.g. what it waits for), and a free status line
@@ -39,7 +42,7 @@ class PeerRegistry:
     def on_leave(self, callback: PeerCallback) -> None:
         self._on_leave = callback
 
-    def register(self, name: str, ip: str, websocket: Any) -> tuple[Peer, Peer | None]:
+    def register(self, name: str, ip: str, websocket: Any, session: str | None) -> tuple[Peer, Peer | None]:
         """Enter a peer under the name it sent ("Host:Project"); returns it and the peer it replaced.
 
         If the name is already online, the new connection takes over; the
@@ -54,6 +57,7 @@ class PeerRegistry:
             ip=ip,
             connected_at=utc_now().isoformat(),
             websocket=websocket,
+            session=session,
         )
         self._peers[name] = peer
         return peer, replaced
