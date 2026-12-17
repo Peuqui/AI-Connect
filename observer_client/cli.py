@@ -18,6 +18,7 @@ import textwrap
 from datetime import datetime, timedelta, timezone
 
 from bridge_time import parse_bridge_timestamp
+from config_loader import version
 from server.user_send import is_user_name
 
 from .connection import ObserverConnection, TokenRefused, UserConnection
@@ -125,6 +126,7 @@ async def _send(as_name: str, recipients: list[str], text: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", action="version", version=f"AI-Connect {version()}")
     views = parser.add_subparsers(dest="view", required=True)
     send = views.add_parser("send", help="write to one or more peers as User:<name>")
     send.add_argument("--as", dest="as_name", required=True, help="your name; the peers see User:<name>")

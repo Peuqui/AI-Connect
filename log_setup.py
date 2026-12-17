@@ -4,7 +4,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from config_loader import load_config
+from config_loader import load_config, version
 
 LOG_DIR = Path.home() / ".config" / "ai-connect"
 
@@ -31,3 +31,4 @@ def setup_logging(file_name: str, *extra_handlers: logging.Handler) -> None:
         format="%(asctime)s [%(process)d] [%(levelname)s] %(message)s",
         handlers=[file_handler, *extra_handlers],
     )
+    logging.getLogger(__name__).info(f"AI-Connect {version()}")

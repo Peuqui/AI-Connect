@@ -7,6 +7,7 @@ Updating inside WSL: sessions now join as `Host-WSL:Project`. Set `peer.name` of
 Updating: the STDIO client now names its Claude Code session in `register`, and the Bridge wakes only the watcher of the session that holds a name; a `watch` without a session is refused. A client from before names none, so the new Bridge does not wake its session. Update the installation first, reconnect the MCP client of every running Claude Code session (`/mcp`) or restart the session, and restart the Bridge last; the old Bridge ignores the new field.
 
 ### Added
+- Version number 0.1.0, written only in the file `VERSION`: every log starts with `AI-Connect <version>` (Bridge, STDIO clients, HTTP/SSE server), and `installer.py --version` and the read-along CLI print it. The Claude Code plugin manifest carries no version of its own. New test `tests/test_version.py`
 - `installer.py desktop`: adds the STDIO client to Claude Desktop's `claude_desktop_config.json` (the Store app's file in its package, the other installer's in Roaming, macOS), so its chat joins as `Host:Desktop`; the previous file is kept as `.bak`. Claude Desktop must not run meanwhile, as it writes its settings into the same file. Run by the Windows installer; `unregister` removes it again. Claude Desktop has no hooks: its chat is not woken and reports no state
 
 ### Changed

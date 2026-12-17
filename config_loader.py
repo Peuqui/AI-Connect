@@ -4,11 +4,18 @@ from pathlib import Path
 
 import yaml
 
+# The one place the version is written; the Bridge, the clients, the installer and the CLIs read it here
+VERSION_PATH = Path(__file__).parent / "VERSION"
 CONFIG_PATH = Path.home() / ".config" / "ai-connect" / "config.yaml"
 # Kept out of config.yaml, which every agent reads: the Claude Code settings
 # deny reading these files (see installer.py observer-token, user-token)
 OBSERVER_TOKEN_PATH = CONFIG_PATH.parent / "observer.token"
 USER_TOKEN_PATH = CONFIG_PATH.parent / "user.token"
+
+
+def version() -> str:
+    """The AI-Connect version from the VERSION file."""
+    return VERSION_PATH.read_text(encoding="utf-8").strip()
 
 
 def load_config() -> dict:

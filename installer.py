@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from config_loader import CONFIG_PATH, OBSERVER_TOKEN_PATH, USER_TOKEN_PATH
+from config_loader import CONFIG_PATH, OBSERVER_TOKEN_PATH, USER_TOKEN_PATH, version
 from peer_name import host_name
 from server.roles import token_sha256
 
@@ -315,6 +315,7 @@ def unregister_desktop() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", action="version", version=f"AI-Connect {version()}")
     steps = parser.add_subparsers(dest="step", required=True)
     config = steps.add_parser("config", help="write or check ~/.config/ai-connect/config.yaml")
     mode = config.add_mutually_exclusive_group(required=True)

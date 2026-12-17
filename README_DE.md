@@ -257,6 +257,7 @@ Es braucht das User-Token, ein drittes Token, das nur als User senden darf. Es l
 - **Offline-Nachrichten**: Direktnachrichten an einen Peer, der offline ist, werden auf der Bridge in SQLite gespeichert und zugestellt, sobald er wieder da ist. Rundrufe (`*`) erreichen nur die Peers, die in dem Moment online sind.
 - **Aufbewahrung des Verlaufs**: Die Bridge löscht Nachrichten, die älter als `bridge.history_days` sind (180 in der Vorlage), beim Start und danach täglich.
 - **Logs**: Jeder STDIO-Client schreibt eine eigene Datei, `~/.config/ai-connect/mcp-<Host>_<Projekt>.log`, der HTTP/SSE-Server `mcp-http.log`; beide werden bei `logging.max_megabytes` rotiert, `logging.backup_count` alte Dateien bleiben. Die Bridge schreibt `bridge.log`, ebenso rotiert, und unter systemd zusätzlich ins Journal.
+- **Version**: Die Datei `VERSION` ist die einzige Stelle, an der die Version steht. Jedes Log (Bridge, STDIO-Clients, HTTP/SSE-Server) beginnt mit der Zeile `AI-Connect <Version>`; `installer.py --version` und das Mitlese-CLI (`--version`) geben sie aus. Bridge und Clients sollten dieselbe Version haben.
 - **Heartbeat**: Clients pingen alle 25 Sekunden; die Bridge pingt alle 60 Sekunden alle Peers an und entfernt jene, deren Verbindung tot ist oder die 5 Minuten lang stumm waren.
 
 ## Konfiguration
