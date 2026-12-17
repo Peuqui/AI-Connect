@@ -3,6 +3,7 @@
     venv/bin/python -m unittest discover -s tests
 """
 
+import json
 import logging
 import subprocess
 import sys
@@ -23,6 +24,10 @@ class VersionTest(unittest.TestCase):
     def test_version_comes_from_the_version_file(self) -> None:
         self.assertEqual(config_loader.version(), (PROJECT / "VERSION").read_text(encoding="utf-8").strip())
         self.assertRegex(config_loader.version(), r"^\d+\.\d+\.\d+$")
+
+    def test_plugin_manifest_carries_the_same_version(self) -> None:
+        manifest = PROJECT / "integrations" / "claude-code" / "plugin" / ".claude-plugin" / "plugin.json"
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["version"], config_loader.version())
 
     def test_logging_starts_with_the_version(self) -> None:
         config_loader.CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
